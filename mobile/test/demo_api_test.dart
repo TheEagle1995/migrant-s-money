@@ -159,6 +159,21 @@ void main() {
       expect(t.expected!.minor, greaterThan(BigInt.zero));
     });
 
+    test('qaytarilgan ro\'yxat nusxa — ekran ushlagani ostidan o\'zgarmaydi', () async {
+      final fresh = DemoApiClient();
+      final held = await fresh.pendingTransfers('x');
+      final n = held.length;
+      final cands = await fresh.matchCandidates(held.first.id);
+      await fresh.confirmMatch(held.first.id, cands.first['eventId'] as String);
+      expect(held.length, n, reason: 'ichki ro\'yxat qaytarilgan');
+
+      final heldGoals = await fresh.goals('x');
+      final gn = heldGoals.length;
+      await fresh.createGoal(
+          householdId: 'x', title: 'T', targetMinor: BigInt.from(1000));
+      expect(heldGoals.length, gn, reason: 'ichki maqsadlar ro\'yxati qaytarilgan');
+    });
+
     test('nomzodlar ro\'yxati va tasdiqlash', () async {
       final fresh = DemoApiClient();
       final list = await fresh.pendingTransfers('x');

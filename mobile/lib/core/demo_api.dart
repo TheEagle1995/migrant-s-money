@@ -177,7 +177,7 @@ class DemoApiClient extends ApiClient {
   @override
   Future<List<GoalProgress>> goals(String householdId) async {
     await _tick();
-    return _goals;
+    return List.of(_goals);
   }
 
   @override
@@ -225,7 +225,7 @@ class DemoApiClient extends ApiClient {
   @override
   Future<List<PendingTransfer>> pendingTransfers(String householdId) async {
     await _tick();
-    return _pending;
+    return List.of(_pending);
   }
 
   @override
