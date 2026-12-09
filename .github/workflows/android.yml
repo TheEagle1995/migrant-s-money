@@ -88,6 +88,33 @@ jobs:
              "out/Chiroq-$STAMP-universal.apk"
           ls -lh out/
 
+      # Play Protect chetdan o'rnatilgan va SMS o'qiydigan ilovani bloklaydi
+      # ("App blocked to protect your device"). Sinash uchun SMS ruxsatisiz
+      # variant: ilovaning qolgan hammasi ishlaydi va o'rnatish to'siqsiz.
+      - name: Test varianti (SMS ruxsatisiz)
+        run: |
+          ./tool/apply_android_overrides.sh --no-sms
+          EXTRA=""
+          if [ -n "${{ github.event.inputs.api_url }}" ]; then
+            EXTRA="--dart-define=API_URL=${{ github.event.inputs.api_url }}"
+          fi
+          flutter build apk --release --split-per-abi $EXTRA
+          STAMP="$(date +%Y%m%d)-${GITHUB_SHA::7}"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+             "out/Chiroq-$STAMP-test-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
+             "out/Chiroq-$STAMP-test-arm32.apk"
+          # Asosiy manifestni qaytaramiz, keyingi qadamlar to'g'ri holatda ishlasin
+          ./tool/apply_android_overrides.sh
+          echo "--- test APK'lari SMS ruxsatisiz ekanini tekshiramiz:"
+          for f in out/*test*.apk; do
+            if unzip -p "$f" AndroidManifest.xml | strings | grep -q RECEIVE_SMS; then
+              echo "XATO: $f da hali ham RECEIVE_SMS bor"; exit 1
+            fi
+            echo "OK: $f — SMS ruxsati yo'q"
+          done
+          ls -lh out/
+
       - uses: actions/upload-artifact@v4
         with:
           name: chiroq-apk
@@ -107,10 +134,16 @@ jobs:
             --title "Chiroq APK — $(date +%Y-%m-%d\ %H:%M) UTC" \
             --notes "Test uchun APK. Debug kalit bilan imzolangan — telefonga o'rnatish mumkin, Play Store uchun emas.
 
-          **Qaysi faylni olish:**
+          **Sinash uchun \`test\` faylini oling.**
+          Play Protect chetdan o'rnatilgan va SMS o'qiydigan ilovani bloklaydi.
+          \`test\` variantida SMS ruxsati yo'q — to'siqsiz o'rnatiladi va
+          kurslar, summa kiritish, davlatlar, maqsadlar hammasi ishlaydi.
+          Bank xabarlarini avtomatik o'qish faqat to'liq versiyada.
+
+          **Arxitektura:**
           - \`arm64\` — deyarli barcha zamonaviy telefonlar (2017 yildan keyingi)
           - \`arm32\` — eski telefonlar
-          - \`universal\` — arxitekturani bilmasangiz, hammasida ishlaydi (kattaroq)
+          - \`universal\` — arxitekturani bilmasangiz (faqat to'liq versiyada)
 
           Commit: \`${GITHUB_SHA::7}\`
           Server manzili ilova ichidagi Sozlamalardan kiritiladi."

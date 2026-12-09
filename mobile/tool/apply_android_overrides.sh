@@ -10,7 +10,15 @@ if [ ! -d android ]; then
   exit 1
 fi
 
-cp -v android_overrides/app/src/main/AndroidManifest.xml \
+# --no-sms: SMS ruxsatisiz test manifesti. Play Protect chetdan o'rnatilgan
+# va SMS o'qiydigan ilovani bloklaydi, shuning uchun sinash uchun shu variant.
+MANIFEST="AndroidManifest.xml"
+if [ "${1:-}" = "--no-sms" ]; then
+  MANIFEST="AndroidManifest.nosms.xml"
+  echo "DIQQAT: SMS ruxsatisiz test varianti quriladi."
+fi
+
+cp -v "android_overrides/app/src/main/$MANIFEST" \
       android/app/src/main/AndroidManifest.xml
 
 mkdir -p android/app/src/main/kotlin/uz/chiroq

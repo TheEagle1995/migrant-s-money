@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  TEST MANIFESTI — SMS ruxsatisiz.
+
+  NIMA UCHUN KERAK: Google Play Protect do'kondan tashqari o'rnatilgan va
+  SMS o'qiydigan ilovani bloklaydi ("App blocked to protect your device").
+  Bizning sababimiz qonuniy, lekin Play Protect buni bilolmaydi — chetdan
+  o'rnatilgan + SMS = aynan zararli dastur namunasi.
+
+  Shuning uchun test uchun alohida variant: RECEIVE_SMS ham, SmsReceiver ham
+  yo'q. Ilova to'liq ishlaydi — kurslar, summa kiritish, davlatlar, maqsadlar —
+  faqat bank xabarlarini avtomatik o'qimaydi. SMS qismini baribir haqiqiy
+  bank xabarisiz sinab bo'lmaydi.
+
+  Asosiy manifest (AndroidManifest.xml) o'zgarmaydi: Play Store'ga chiqadigan
+  versiya aynan o'sha.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="Chiroq Test"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          SmsReceiver ATAYLAB ro'yxatdan o'tkazilmagan. Kotlin klassi kodda
+          qoladi, lekin hech qachon chaqirilmaydi — Android uni bilmaydi.
+          Dart tomonidagi SmsChannel.requestPermission() false qaytaradi va
+          SmsPipeline ishga tushmaydi. Ilovaning qolgan qismi tegilmaydi.
+        -->
+
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>
+</manifest>
