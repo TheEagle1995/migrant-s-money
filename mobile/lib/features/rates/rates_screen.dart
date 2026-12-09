@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import '../../core/api_client.dart';
+import '../../core/demo_api.dart';
 import '../../core/money.dart';
 import '../../models/comparison.dart';
 import '../../models/corridor.dart';
@@ -202,8 +203,35 @@ class _RatesScreenState extends State<RatesScreen> {
       ),
       body: Column(
         children: [
+          if (widget.api is DemoApiClient) _demoBanner(),
           if (_from != null && _to != null) _entry(),
           Expanded(child: _results()),
+        ],
+      ),
+    );
+  }
+
+  /// Demo rejimida raqamlar o'ylab topilgan — buni yashirish mumkin emas.
+  Widget _demoBanner() {
+    return Container(
+      width: double.infinity,
+      color: Theme.of(context).colorScheme.primary.withValues(alpha: .13),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline,
+              size: 15, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              'Demo rejimi — kurslar o\'ylab topilgan, o\'lchanmagan',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -22,6 +22,7 @@
     <application
         android:label="Chiroq Test"
         android:name="${applicationName}"
+        android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher">
 
         <activity

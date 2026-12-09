@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/api_client.dart';
+import '../core/demo_api.dart';
 import '../core/settings.dart';
 import 'rates/rates_screen.dart';
 import 'goals/goals_screen.dart';
@@ -26,20 +27,32 @@ class _HomeShellState extends State<HomeShell> {
   int _pendingEpoch = 0;
   /// Kurslar ekranida tanlangan yo'nalish — "Yubordim" shuni oladi
   String _corridorId = 'KR-UZ';
-  late ApiClient _api = ApiClient(widget.settings.apiUrl);
+  late ApiClient _api = _makeApi();
+
+  /// Demo rejimida serverga umuman murojaat qilinmaydi.
+  ApiClient _makeApi() => widget.settings.demoMode
+      ? DemoApiClient()
+      : ApiClient(widget.settings.apiUrl);
 
   Future<void> _openSettings(BuildContext context) async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => SettingsScreen(settings: widget.settings)),
     );
     if (changed == true) {
-      setState(() => _api = ApiClient(widget.settings.apiUrl));
+      setState(() {
+        _api = _makeApi();
+        _pendingEpoch++;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final household = widget.settings.householdId;
+    // Demo rejimida oila kodi so'ralmaydi — aks holda Kutilmoqda va
+    // Maqsadlar bo'limlari bo'sh ko'rinadi va ilova ishlamayotgandek tuyuladi.
+    final household = widget.settings.demoMode
+        ? DemoApiClient.demoHousehold
+        : widget.settings.householdId;
 
     return Scaffold(
       body: IndexedStack(
