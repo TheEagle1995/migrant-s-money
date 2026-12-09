@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import '../../core/api_client.dart';
+import '../../core/cbu_client.dart';
 import '../../core/demo_api.dart';
 import '../../core/money.dart';
 import '../../models/comparison.dart';
@@ -41,6 +42,13 @@ class _RatesScreenState extends State<RatesScreen> {
   bool _userTyped = false;
   String _method = 'ALL';
 
+  /// Rasmiy kurs TO'G'RIDAN-TO'G'RI Markaziy bankdan olinadi — server
+  /// kerak emas, kalit kerak emas. Demo rejimida ham bu raqam HAQIQIY.
+  final CbuClient _cbu = CbuClient();
+  OfficialRate? _official;
+  String? _officialError;
+  bool _officialLoading = false;
+
   @override
   void initState() {
     super.initState();
@@ -51,7 +59,43 @@ class _RatesScreenState extends State<RatesScreen> {
   void dispose() {
     _debounce?.cancel();
     _amount.dispose();
+    _cbu.close();
     super.dispose();
+  }
+
+  /// Markaziy bank kursi. Yiqilsa ro'yxatga TEGMAYDI — taqqoslash ishlaydi,
+  /// faqat o'lchov chizig'i ko'rinmaydi.
+  Future<void> _loadOfficial() async {
+    final send = _from?.country.currency;
+    final recv = _to?.currency;
+    if (send == null || recv == null || send == recv) return;
+
+    setState(() {
+      _officialLoading = true;
+      _officialError = null;
+    });
+    try {
+      final r = await _cbu.rate(send, recv);
+      if (!mounted) return;
+      setState(() {
+        _official = r;
+        _officialLoading = false;
+      });
+    } on CbuFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _official = null;
+        _officialError = e.reason;
+        _officialLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _official = null;
+        _officialError = 'Rasmiy kurs olinmadi';
+        _officialLoading = false;
+      });
+    }
   }
 
   Future<void> _bootstrap() async {
@@ -105,6 +149,9 @@ class _RatesScreenState extends State<RatesScreen> {
       );
       if (!mounted) return;
       widget.onCorridorChanged?.call(_corridorId);
+      // Rasmiy kurs alohida yuklanadi va kutilmaydi: u yiqilsa ham
+      // taqqoslash ro'yxati ko'rinishi kerak.
+      unawaited(_loadOfficial());
       setState(() {
         _result = r;
         _loading = false;
@@ -205,10 +252,140 @@ class _RatesScreenState extends State<RatesScreen> {
         children: [
           if (widget.api is DemoApiClient) _demoBanner(),
           if (_from != null && _to != null) _entry(),
+          _officialLine(),
           Expanded(child: _results()),
         ],
       ),
     );
+  }
+
+  /// Markaziy bank kursi — o'lchov chizig'i.
+  ///
+  /// Bu raqam DEMO EMAS, haqiqiy: to'g'ridan-to'g'ri cbu.uz dan olinadi.
+  /// Lekin unga pul jo'natib BO'LMAYDI — kanallar o'z ustamasini qo'shadi.
+  /// Shuning uchun ro'yxatning ichida emas, ustida alohida turadi va
+  /// "taklif" emas, "o'lchov" sifatida yozilgan.
+  Widget _officialLine() {
+    if (_from == null || _to == null) return const SizedBox.shrink();
+    final send = _from!.country.currency;
+    final recv = _to!.currency;
+    if (send == recv) return const SizedBox.shrink();
+
+    final cs = Theme.of(context).colorScheme;
+    final r = _official;
+
+    final String text;
+    final IconData icon;
+    Color color = cs.onSurfaceVariant;
+
+    if (r != null) {
+      final stale = r.isStale(DateTime.now());
+      text = '1 $send = ${r.rate.display()} $recv  ·  Markaziy bank'
+          '${r.path == 'PIVOT:UZS' ? ' (so\'m orqali)' : ''}'
+          '${stale ? '  ·  eski' : ''}';
+      icon = stale ? Icons.history : Icons.verified_outlined;
+      if (stale) color = cs.error;
+    } else if (_officialLoading) {
+      text = 'Rasmiy kurs olinmoqda…';
+      icon = Icons.cloud_download_outlined;
+    } else if (_officialError != null) {
+      text = 'Rasmiy kurs olinmadi — $_officialError';
+      icon = Icons.cloud_off_outlined;
+      color = cs.error;
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return InkWell(
+      onTap: r == null ? _loadOfficial : () => _showOfficialDetail(r),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(fontSize: 11.5, color: color, fontWeight: FontWeight.w500),
+              ),
+            ),
+            if (r != null)
+              Icon(Icons.chevron_right, size: 15, color: cs.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Nega bu kursni olib bo'lmasligini tushuntiradi — eng ko'p
+  /// adashtiradigan joy shu.
+  void _showOfficialDetail(OfficialRate r) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Markaziy bank kursi',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            Text('1 ${r.base} = ${r.rate.display(maxFrac: 6)} ${r.quote}',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 14),
+            _detailRow('Manba', "O'zbekiston Respublikasi Markaziy banki"),
+            _detailRow('E\'lon sanasi', _fmtDate(r.asOf)),
+            _detailRow('Olingan vaqt', '${r.ageMinutes(DateTime.now())} daqiqa oldin'),
+            if (r.path == 'PIVOT:UZS')
+              _detailRow('Hisoblash', "So'm orqali ko'paytirilgan"),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.errorContainer.withValues(alpha: .5),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Text(
+                'Bu kursga pul jo\'natib bo\'lmaydi. Rasmiy kurs — o\'lchov '
+                'chizig\'i. Hanpass, Sentbe, GME va banklar o\'z ustamasini '
+                'qo\'shadi, shuning uchun ularning kursi bundan pastroq '
+                'bo\'ladi. Quyidagi ro\'yxat — haqiqatda jo\'natish mumkin '
+                'bo\'lgan variantlar.',
+                style: TextStyle(fontSize: 12.5, height: 1.45),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _detailRow(String k, String v) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 110,
+              child: Text(k,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            ),
+            Expanded(child: Text(v, style: const TextStyle(fontSize: 12.5))),
+          ],
+        ),
+      );
+
+  static String _fmtDate(DateTime d) {
+    final l = d.toLocal();
+    return '${l.day.toString().padLeft(2, '0')}.'
+        '${l.month.toString().padLeft(2, '0')}.${l.year}';
   }
 
   /// Demo rejimida raqamlar o'ylab topilgan — buni yashirish mumkin emas.
@@ -224,7 +401,8 @@ class _RatesScreenState extends State<RatesScreen> {
           const SizedBox(width: 7),
           Expanded(
             child: Text(
-              'Demo rejimi — kurslar o\'ylab topilgan, o\'lchanmagan',
+              'Demo rejimi — kanal kurslari o\'ylab topilgan. '
+              'Markaziy bank kursi haqiqiy.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: Theme.of(context).colorScheme.primary,
