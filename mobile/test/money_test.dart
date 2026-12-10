@@ -9,7 +9,9 @@ void main() {
     });
 
     test('KRW kasrsiz', () {
-      expect(Money(BigInt.from(1000000), 'KRW').formatted, '1 000 000');
+      // Koreys konventsiyasi — vergul. Avval bu test bo'shliq kutardi,
+      // ya'ni backend bilan nomuvofiqlikni qotirib qo'ygan edi.
+      expect(Money(BigInt.from(1000000), 'KRW').formatted, '1,000,000');
     });
 
     test('RUB kopeykasini ko\'rsatadi', () {
@@ -18,12 +20,13 @@ void main() {
 
     test('KWD uch kasrli', () {
       expect(Money(BigInt.from(1250), 'KWD').decimals, 3);
-      expect(Money(BigInt.from(1250), 'KWD').formatted, '1,250');
+      // 1250 fils = 1.250 dinor. Vergul bo'lsa 1250 dinor bo'lib qolardi.
+      expect(Money(BigInt.from(1250), 'KWD').formatted, '1.250');
     });
 
     test('valyuta belgisini qo\'shadi', () {
       expect(Money(BigInt.from(854000000), 'UZS').display, "8 540 000 so'm");
-      expect(Money(BigInt.from(1000000), 'KRW').display, '1 000 000 ₩');
+      expect(Money(BigInt.from(1000000), 'KRW').display, '1,000,000 ₩');
     });
 
     test('noma\'lum valyutada kodni ko\'rsatadi', () {
