@@ -3,7 +3,7 @@ import {
   liveCorridors, corridorLabel, COUNTRIES, findCorridor,
   sendCountries, recvCountriesFrom, CountryCode,
 } from '../domain/corridor';
-import { parseMinor } from '../domain/currency';
+import { CurrencyCode, isCurrencyCode, parseMinor } from '../domain/currency';
 import { PAYOUT_LABELS, FUNDING_LABELS, PAYOUT_NOTES } from '../domain/methods';
 import { ComparisonService } from '../rates/comparison.service';
 import { ManualImportService } from '../rates/manual-import.service';
@@ -82,10 +82,25 @@ export class RatesController {
   async compareOne(
     @Param('corridorId') corridorId: string,
     @Query('amount') amount?: string,
+    @Query('payout') payout?: string,
   ) {
     return jsonSafe(
-      await this.comparison.forCorridor(corridorId, this.amountOf(corridorId, amount)),
+      await this.comparison.forCorridor(
+        corridorId,
+        this.amountOf(corridorId, amount),
+        this.payoutOf(payout),
+      ),
     );
+  }
+
+  /**
+   * Qabul valyutasi. Yaroqsiz bo'lsa `undefined` — xizmat standartga
+   * qaytadi va javobdagi `recvCurrency` haqiqatda ishlatilganini aytadi.
+   */
+  private payoutOf(payout?: string): CurrencyCode | undefined {
+    if (!payout) return undefined;
+    const up = payout.trim().toUpperCase();
+    return isCurrencyCode(up) ? up : undefined;
   }
 
   /** Matndan summani koridor valyutasiga ko'ra o'qiydi */

@@ -1,4 +1,4 @@
-import { buildComparison, STALE_AFTER_MS } from './comparison.service';
+import { buildComparison, resolvePayoutCurrency, STALE_AFTER_MS } from './comparison.service';
 import { provider, quote, KR_UZ, RU_UZ } from '../testing/fixtures';
 import { toMinor } from '../domain/currency';
 
@@ -185,5 +185,82 @@ describe('buildComparison', () => {
     expect(r.corridorLabel).toBe("Rossiya → O'zbekiston");
     expect(r.amountSendFormatted).toBe('10 000'); // ~100 USD ekvivalenti
     expect(r.rows[0].providerSlug).toBe('korona');
+  });
+});
+
+describe('qabul valyutasi tanlovi', () => {
+  it('standart — davlatning birinchi valyutasi', () => {
+    expect(resolvePayoutCurrency(KR_UZ)).toBe('UZS');
+  });
+
+  it('so\'ralgan valyuta qo\'llansa shuni oladi', () => {
+    expect(resolvePayoutCurrency(KR_UZ, 'USD')).toBe('USD');
+  });
+
+  it('qo\'llanmaydigan valyutada jim standartga qaytadi', () => {
+    // Xato tashlamaydi: eski ilova versiyasi ham ishlashi kerak
+    expect(resolvePayoutCurrency(KR_UZ, 'EUR')).toBe('UZS');
+    expect(resolvePayoutCurrency(RU_UZ, 'TRY')).toBe('UZS');
+  });
+
+  it('DOLLAR VA SO\'M KOTIROVKALARI ARALASHMAYDI', () => {
+    // Bu eng xavfli xato: filtr bo'lmasa 1 200 000 so'm 98 dollardan
+    // "yaxshi" bo'lib chiqadi va ro'yxat butunlay yolg'on bo'ladi.
+    const quotes = [
+      quote('somchi', 8_540_000, { fetchedAt: ago(1) }),
+      quote('somchi2', 8_300_000, { fetchedAt: ago(1) }),
+      quote('dollarchi', 710, { recvCurrency: 'USD', fetchedAt: ago(1) }),
+      quote('dollarchi2', 700, { recvCurrency: 'USD', fetchedAt: ago(1) }),
+    ];
+    const providers = [
+      provider('somchi'), provider('somchi2'),
+      provider('dollarchi'), provider('dollarchi2'),
+    ];
+
+    const uzs = buildComparison(KR_UZ, providers, quotes, NOW, undefined, 'UZS');
+    expect(uzs.recvCurrency).toBe('UZS');
+    expect(uzs.rows.map((r) => r.providerSlug)).toEqual(['somchi', 'somchi2']);
+
+    const usd = buildComparison(KR_UZ, providers, quotes, NOW, undefined, 'USD');
+    expect(usd.recvCurrency).toBe('USD');
+    expect(usd.rows.map((r) => r.providerSlug)).toEqual(['dollarchi', 'dollarchi2']);
+  });
+
+  it('dollar ro\'yxati dollar formatida ko\'rsatiladi', () => {
+    const r = buildComparison(
+      KR_UZ,
+      [provider('a')],
+      [quote('a', 710.5, { recvCurrency: 'USD', fetchedAt: ago(1) })],
+      NOW, undefined, 'USD',
+    );
+    expect(r.rows[0].recvFormatted).toBe('710.50');
+    expect(r.rows[0].recvNormalizedMinor).toBe(toMinor(710.5, 'USD'));
+  });
+
+  it('tanlangan valyutada kotirovka bo\'lmasa — ma\'lumot yetarli emas', () => {
+    const r = buildComparison(
+      KR_UZ,
+      [provider('a')],
+      [quote('a', 8_540_000, { fetchedAt: ago(1) })],
+      NOW, undefined, 'USD',
+    );
+    expect(r.rows).toHaveLength(0);
+    expect(r.verdict).toBe('INSUFFICIENT_DATA');
+    // Lekin valyuta baribir so'ralgani — ilova nima ko'rsatayotganini biladi
+    expect(r.recvCurrency).toBe('USD');
+  });
+
+  it('yillik yo\'qotish tanlangan valyutada hisoblanadi', () => {
+    const r = buildComparison(
+      KR_UZ,
+      [provider('a'), provider('b')],
+      [
+        quote('a', 710, { recvCurrency: 'USD', fetchedAt: ago(1) }),
+        quote('b', 700, { recvCurrency: 'USD', fetchedAt: ago(1) }),
+      ],
+      NOW, undefined, 'USD',
+    );
+    // 10 dollar farq × 12 o'tkazma = 120 dollar
+    expect(r.annualLossMinor).toBe(toMinor(120, 'USD'));
   });
 });

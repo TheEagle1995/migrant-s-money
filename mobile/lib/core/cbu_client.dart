@@ -158,6 +158,86 @@ class CbuClient {
   }
 }
 
+/// Dollar tayanchi: 1 USD necha mahalliy valyuta, va tayanch summa.
+///
+/// NEGA KERAK: Koreyadan yuboradigan odam won↔so'm kursiga qaramaydi.
+/// "100 dollar qancha won" ni ko'radi va shunga moslab won jo'natadi,
+/// chunki uyda dollar olinadi.
+class UsdAnchor {
+  final String localCurrency;
+
+  /// 1 USD necha [localCurrency].
+  final Dec perUsd;
+
+  final int anchorUsd;
+
+  /// [anchorUsd] dollar necha minor birlik mahalliy valyuta.
+  final BigInt anchorLocalMinor;
+
+  final DateTime asOf;
+  final DateTime fetchedAt;
+
+  const UsdAnchor({
+    required this.localCurrency,
+    required this.perUsd,
+    required this.anchorUsd,
+    required this.anchorLocalMinor,
+    required this.asOf,
+    required this.fetchedAt,
+  });
+
+  bool isStale(DateTime now) => now.difference(asOf).inHours > 26;
+
+  /// Mahalliy summa qancha dollar — kiritilgan summa yonida ko'rsatish uchun.
+  String toUsdMajor(BigInt localMinor, int localDigits) {
+    if (!perUsd.isPositive) throw CbuFailure("Kurs musbat emas", retryable: false);
+    return Dec(localMinor, localDigits).divide(perUsd, 2).toString();
+  }
+}
+
+extension CbuUsdAnchor on CbuClient {
+  /// USD→local kursi ikki "X→UZS" kursidan chiqadi, qo'shimcha API kerak emas.
+  /// Istalgan davlat uchun ishlaydi, chunki CBU hammasini so'mga beradi.
+  Future<UsdAnchor> usdAnchor(
+    String localCurrency, {
+    int anchorUsd = 100,
+    required int localMinorDigits,
+    DateTime? at,
+  }) async {
+    final now = at ?? DateTime.now();
+    final local = localCurrency.toUpperCase();
+    if (local == 'USD') {
+      throw CbuFailure("Mahalliy valyuta USD — tayanch kerak emas", retryable: false);
+    }
+    if (anchorUsd <= 0) {
+      throw CbuFailure("Tayanch summa musbat bo'lishi kerak", retryable: false);
+    }
+
+    final usd = await rate('USD', 'UZS', at: now);
+    final loc = local == 'UZS' ? null : await rate(local, 'UZS', at: now);
+
+    final perUsd = loc == null ? usd.rate : usd.rate.divide(loc.rate, 8);
+    final asOf = loc == null
+        ? usd.asOf
+        : (usd.asOf.isBefore(loc.asOf) ? usd.asOf : loc.asOf);
+
+    return UsdAnchor(
+      localCurrency: local,
+      perUsd: perUsd,
+      anchorUsd: anchorUsd,
+      anchorLocalMinor: anchorMinor(perUsd, anchorUsd, localMinorDigits),
+      asOf: asOf,
+      fetchedAt: now,
+    );
+  }
+}
+
+/// [anchorUsd] dollar necha minor birlik — valyuta kasri hisobga olinadi.
+BigInt anchorMinor(Dec perUsd, int anchorUsd, int localMinorDigits) {
+  final usd = Dec(BigInt.from(anchorUsd) * BigInt.from(100), 2);
+  return (usd * perUsd).rescale(localMinorDigits).v;
+}
+
 /// Javobni o'qish — tarmoqdan ajratilgan, shuning uchun test qilinadi.
 _CbuEntry parseCbuBody(String body, String expectCcy, DateTime now) {
   final dynamic decoded;

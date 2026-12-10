@@ -23,6 +23,10 @@ class Money {
   };
 
   int get decimals => _digits[currency] ?? 2;
+
+  /// Valyuta kasri — Money yasamasdan bilish kerak bo'lganda
+  /// (dollar tayanchini hisoblashda).
+  static int digitsOf(String currency) => _digits[currency] ?? 2;
   String get symbol => _symbols[currency] ?? currency;
 
   BigInt get _factor => BigInt.from(10).pow(decimals);

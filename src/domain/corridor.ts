@@ -27,39 +27,54 @@ export interface Country {
   nameUz: string;
   currency: CurrencyCode;
   flag: string;
+  /**
+   * Bu davlatda pulni QAYSI valyutada olish mumkin.
+   *
+   * NEGA ALOHIDA MAYDON: qabul valyutasi davlatning xossasi emas, oluvchining
+   * tanlovi. O'zbekistonda so'm kartaga ham, dollar kartaga yoki naqd
+   * dollarga ham tushadi — ikkisining kursi va komissiyasi boshqacha.
+   * Avval bu yerda faqat `currency` bor edi, ya'ni ilova "UZ → UZS" deb
+   * qotirib qo'ygan edi va dollar oladigan odam uchun butunlay noto'g'ri
+   * ro'yxat ko'rsatardi.
+   *
+   * Birinchi element — standart tanlov.
+   * Faqat ASOSI BOR joyga USD qo'shilgan; qolgan davlatlar uchun tekshirish
+   * kerak, shuning uchun taxmin qilinmagan.
+   */
+  payoutCurrencies: CurrencyCode[];
 }
 
 export const COUNTRIES: Record<CountryCode, Country> = {
-  UZ: { code: 'UZ', nameUz: "O'zbekiston",  currency: 'UZS', flag: '🇺🇿' },
-  KR: { code: 'KR', nameUz: 'Koreya',       currency: 'KRW', flag: '🇰🇷' },
-  RU: { code: 'RU', nameUz: 'Rossiya',      currency: 'RUB', flag: '🇷🇺' },
-  KZ: { code: 'KZ', nameUz: "Qozog'iston",  currency: 'KZT', flag: '🇰🇿' },
-  KG: { code: 'KG', nameUz: "Qirg'iziston", currency: 'KGS', flag: '🇰🇬' },
-  TJ: { code: 'TJ', nameUz: 'Tojikiston',   currency: 'TJS', flag: '🇹🇯' },
-  US: { code: 'US', nameUz: 'AQSh',         currency: 'USD', flag: '🇺🇸' },
-  TR: { code: 'TR', nameUz: 'Turkiya',      currency: 'TRY', flag: '🇹🇷' },
-  AE: { code: 'AE', nameUz: 'BAA',          currency: 'AED', flag: '🇦🇪' },
-  SA: { code: 'SA', nameUz: 'Saudiya',      currency: 'SAR', flag: '🇸🇦' },
-  QA: { code: 'QA', nameUz: 'Qatar',        currency: 'QAR', flag: '🇶🇦' },
-  KW: { code: 'KW', nameUz: 'Kuvayt',       currency: 'KWD', flag: '🇰🇼' },
-  IL: { code: 'IL', nameUz: 'Isroil',       currency: 'ILS', flag: '🇮🇱' },
-  PL: { code: 'PL', nameUz: 'Polsha',       currency: 'PLN', flag: '🇵🇱' },
-  CZ: { code: 'CZ', nameUz: 'Chexiya',      currency: 'CZK', flag: '🇨🇿' },
-  GB: { code: 'GB', nameUz: 'Buyuk Britaniya', currency: 'GBP', flag: '🇬🇧' },
-  DE: { code: 'DE', nameUz: 'Germaniya',    currency: 'EUR', flag: '🇩🇪' },
-  IT: { code: 'IT', nameUz: 'Italiya',      currency: 'EUR', flag: '🇮🇹' },
-  FR: { code: 'FR', nameUz: 'Fransiya',     currency: 'EUR', flag: '🇫🇷' },
-  LT: { code: 'LT', nameUz: 'Litva',        currency: 'EUR', flag: '🇱🇹' },
-  LV: { code: 'LV', nameUz: 'Latviya',      currency: 'EUR', flag: '🇱🇻' },
-  JP: { code: 'JP', nameUz: 'Yaponiya',     currency: 'JPY', flag: '🇯🇵' },
-  CN: { code: 'CN', nameUz: 'Xitoy',        currency: 'CNY', flag: '🇨🇳' },
-  MY: { code: 'MY', nameUz: 'Malayziya',    currency: 'MYR', flag: '🇲🇾' },
-  CA: { code: 'CA', nameUz: 'Kanada',       currency: 'CAD', flag: '🇨🇦' },
-  AZ: { code: 'AZ', nameUz: 'Ozarbayjon',   currency: 'AZN', flag: '🇦🇿' },
-  GE: { code: 'GE', nameUz: 'Gruziya',      currency: 'GEL', flag: '🇬🇪' },
-  BY: { code: 'BY', nameUz: 'Belarus',      currency: 'BYN', flag: '🇧🇾' },
-  TH: { code: 'TH', nameUz: 'Tailand',      currency: 'THB', flag: '🇹🇭' },
-  SE: { code: 'SE', nameUz: 'Shvetsiya',    currency: 'SEK', flag: '🇸🇪' },
+  UZ: { code: 'UZ', nameUz: "O'zbekiston",  currency: 'UZS', flag: '🇺🇿', payoutCurrencies: ['UZS', 'USD'] },
+  KR: { code: 'KR', nameUz: 'Koreya',       currency: 'KRW', flag: '🇰🇷', payoutCurrencies: ['KRW'] },
+  RU: { code: 'RU', nameUz: 'Rossiya',      currency: 'RUB', flag: '🇷🇺', payoutCurrencies: ['RUB'] },
+  KZ: { code: 'KZ', nameUz: "Qozog'iston",  currency: 'KZT', flag: '🇰🇿', payoutCurrencies: ['KZT'] },
+  KG: { code: 'KG', nameUz: "Qirg'iziston", currency: 'KGS', flag: '🇰🇬', payoutCurrencies: ['KGS'] },
+  TJ: { code: 'TJ', nameUz: 'Tojikiston',   currency: 'TJS', flag: '🇹🇯', payoutCurrencies: ['TJS'] },
+  US: { code: 'US', nameUz: 'AQSh',         currency: 'USD', flag: '🇺🇸', payoutCurrencies: ['USD'] },
+  TR: { code: 'TR', nameUz: 'Turkiya',      currency: 'TRY', flag: '🇹🇷', payoutCurrencies: ['TRY'] },
+  AE: { code: 'AE', nameUz: 'BAA',          currency: 'AED', flag: '🇦🇪', payoutCurrencies: ['AED'] },
+  SA: { code: 'SA', nameUz: 'Saudiya',      currency: 'SAR', flag: '🇸🇦', payoutCurrencies: ['SAR'] },
+  QA: { code: 'QA', nameUz: 'Qatar',        currency: 'QAR', flag: '🇶🇦', payoutCurrencies: ['QAR'] },
+  KW: { code: 'KW', nameUz: 'Kuvayt',       currency: 'KWD', flag: '🇰🇼', payoutCurrencies: ['KWD'] },
+  IL: { code: 'IL', nameUz: 'Isroil',       currency: 'ILS', flag: '🇮🇱', payoutCurrencies: ['ILS'] },
+  PL: { code: 'PL', nameUz: 'Polsha',       currency: 'PLN', flag: '🇵🇱', payoutCurrencies: ['PLN'] },
+  CZ: { code: 'CZ', nameUz: 'Chexiya',      currency: 'CZK', flag: '🇨🇿', payoutCurrencies: ['CZK'] },
+  GB: { code: 'GB', nameUz: 'Buyuk Britaniya', currency: 'GBP', flag: '🇬🇧', payoutCurrencies: ['GBP'] },
+  DE: { code: 'DE', nameUz: 'Germaniya',    currency: 'EUR', flag: '🇩🇪', payoutCurrencies: ['EUR'] },
+  IT: { code: 'IT', nameUz: 'Italiya',      currency: 'EUR', flag: '🇮🇹', payoutCurrencies: ['EUR'] },
+  FR: { code: 'FR', nameUz: 'Fransiya',     currency: 'EUR', flag: '🇫🇷', payoutCurrencies: ['EUR'] },
+  LT: { code: 'LT', nameUz: 'Litva',        currency: 'EUR', flag: '🇱🇹', payoutCurrencies: ['EUR'] },
+  LV: { code: 'LV', nameUz: 'Latviya',      currency: 'EUR', flag: '🇱🇻', payoutCurrencies: ['EUR'] },
+  JP: { code: 'JP', nameUz: 'Yaponiya',     currency: 'JPY', flag: '🇯🇵', payoutCurrencies: ['JPY'] },
+  CN: { code: 'CN', nameUz: 'Xitoy',        currency: 'CNY', flag: '🇨🇳', payoutCurrencies: ['CNY'] },
+  MY: { code: 'MY', nameUz: 'Malayziya',    currency: 'MYR', flag: '🇲🇾', payoutCurrencies: ['MYR'] },
+  CA: { code: 'CA', nameUz: 'Kanada',       currency: 'CAD', flag: '🇨🇦', payoutCurrencies: ['CAD'] },
+  AZ: { code: 'AZ', nameUz: 'Ozarbayjon',   currency: 'AZN', flag: '🇦🇿', payoutCurrencies: ['AZN'] },
+  GE: { code: 'GE', nameUz: 'Gruziya',      currency: 'GEL', flag: '🇬🇪', payoutCurrencies: ['GEL'] },
+  BY: { code: 'BY', nameUz: 'Belarus',      currency: 'BYN', flag: '🇧🇾', payoutCurrencies: ['BYN'] },
+  TH: { code: 'TH', nameUz: 'Tailand',      currency: 'THB', flag: '🇹🇭', payoutCurrencies: ['THB'] },
+  SE: { code: 'SE', nameUz: 'Shvetsiya',    currency: 'SEK', flag: '🇸🇪', payoutCurrencies: ['SEK'] },
 };
 
 export interface Corridor {

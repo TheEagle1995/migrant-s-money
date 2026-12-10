@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../core/api_client.dart';
 import '../../core/cbu_client.dart';
 import '../../core/demo_api.dart';
+import '../../core/demo_data.dart';
 import '../../core/money.dart';
 import '../../models/comparison.dart';
 import '../../models/corridor.dart';
@@ -49,6 +50,19 @@ class _RatesScreenState extends State<RatesScreen> {
   String? _officialError;
   bool _officialLoading = false;
 
+  /// Dollar tayanchi — ko'pchilik "100 dollar qancha won" deb o'ylaydi,
+  /// shuning uchun bu asosiy ko'rsatkich, won↔so'm esa qo'shimcha.
+  UsdAnchor? _anchor;
+
+  /// Oluvchi qaysi valyutada oladi. `null` — standart (davlat valyutasi).
+  /// O'zbekistonda so'm ham, dollar ham bo'ladi va kurslari boshqacha.
+  String? _payout;
+
+  List<String> get _payoutOptions =>
+      _to == null ? const [] : demoPayoutCurrencies(_to!.code);
+
+  String get _activePayout => _payout ?? (_payoutOptions.isEmpty ? '' : _payoutOptions.first);
+
   @override
   void initState() {
     super.initState();
@@ -67,7 +81,9 @@ class _RatesScreenState extends State<RatesScreen> {
   /// faqat o'lchov chizig'i ko'rinmaydi.
   Future<void> _loadOfficial() async {
     final send = _from?.country.currency;
-    final recv = _to?.currency;
+    // Tanlangan qabul valyutasi — davlat valyutasi emas. Dollar tanlansa
+    // o'lchov chizig'i ham dollar bo'yicha ko'rsatilishi kerak.
+    final recv = _activePayout.isEmpty ? _to?.currency : _activePayout;
     if (send == null || recv == null || send == recv) return;
 
     setState(() {
@@ -76,15 +92,25 @@ class _RatesScreenState extends State<RatesScreen> {
     });
     try {
       final r = await _cbu.rate(send, recv);
+      // Dollar tayanchi yuboruvchi valyuta uchun — USD bo'lsa kerak emas
+      UsdAnchor? a;
+      if (send != 'USD') {
+        a = await _cbu.usdAnchor(
+          send,
+          localMinorDigits: Money.digitsOf(send),
+        );
+      }
       if (!mounted) return;
       setState(() {
         _official = r;
+        _anchor = a;
         _officialLoading = false;
       });
     } on CbuFailure catch (e) {
       if (!mounted) return;
       setState(() {
         _official = null;
+        _anchor = null;
         _officialError = e.reason;
         _officialLoading = false;
       });
@@ -92,9 +118,38 @@ class _RatesScreenState extends State<RatesScreen> {
       if (!mounted) return;
       setState(() {
         _official = null;
+        _anchor = null;
         _officialError = 'Rasmiy kurs olinmadi';
         _officialLoading = false;
       });
+    }
+  }
+
+  /// Dollar tugmasi bosilganda: shuncha dollarga teng mahalliy summani
+  /// maydonga yozadi va ro'yxatni qayta hisoblaydi.
+  void _fillFromUsd(int usd) {
+    final a = _anchor;
+    if (a == null) return;
+    final send = _from?.country.currency;
+    if (send == null) return;
+
+    final minor = anchorMinor(a.perUsd, usd, Money.digitsOf(send));
+    _amount.text = Money(minor, send).formatted;
+    _userTyped = true;
+    _debounce?.cancel();
+    _load();
+  }
+
+  /// Kiritilgan summa qancha dollar — maydon ostida ko'rinadi.
+  String? _enteredAsUsd() {
+    final a = _anchor;
+    final send = _from?.country.currency;
+    final r = _result;
+    if (a == null || send == null || r == null) return null;
+    try {
+      return a.toUsdMajor(r.amountSend.minor, Money.digitsOf(send));
+    } catch (_) {
+      return null;
     }
   }
 
@@ -146,6 +201,7 @@ class _RatesScreenState extends State<RatesScreen> {
       final r = await widget.api.comparison(
         _corridorId,
         amountMajor: resetAmount || !_userTyped ? null : _amount.text,
+        payoutCurrency: _payout,
       );
       if (!mounted) return;
       widget.onCorridorChanged?.call(_corridorId);
@@ -198,9 +254,13 @@ class _RatesScreenState extends State<RatesScreen> {
     setState(() {
       if (isFrom) {
         _from = _options.firstWhere((o) => o.country.code == selected.code);
-        if (!_from!.to.any((c) => c.code == _to?.code)) _to = _from!.to.first;
+        if (!_from!.to.any((c) => c.code == _to?.code)) {
+          _to = _from!.to.first;
+          _payout = null;
+        }
       } else {
         _to = selected;
+        _payout = null;
       }
       _method = 'ALL';
     });
@@ -220,6 +280,7 @@ class _RatesScreenState extends State<RatesScreen> {
     setState(() {
       _from = target.first;
       _to = newTo;
+      _payout = null;
       _method = 'ALL';
     });
     await _load(resetAmount: true);
@@ -252,8 +313,121 @@ class _RatesScreenState extends State<RatesScreen> {
         children: [
           if (widget.api is DemoApiClient) _demoBanner(),
           if (_from != null && _to != null) _entry(),
+          _payoutPicker(),
+          _usdAnchorBar(),
           _officialLine(),
           Expanded(child: _results()),
+        ],
+      ),
+    );
+  }
+
+  /// Dollar tayanchi — eng ko'p ishlatiladigan o'lchov.
+  ///
+  /// Ko'pchilik uyga pul yuborganda won↔so'm kursiga qaramaydi: "100 dollar
+  /// qancha won" ni ko'radi va shunga moslab jo'natadi, chunki uyda dollar
+  /// olinadi. Shuning uchun bu qator so'm kursidan YUQORIDA turadi va
+  /// tugmalari summani to'g'ridan to'g'ri to'ldiradi.
+  Widget _usdAnchorBar() {
+    final a = _anchor;
+    final send = _from?.country.currency;
+    if (a == null || send == null || send == 'USD') return const SizedBox.shrink();
+
+    final cs = Theme.of(context).colorScheme;
+    final enteredUsd = _enteredAsUsd();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: .45),
+        border: Border(top: BorderSide(color: cs.outlineVariant, width: .5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('\$1 = ${a.perUsd.display(maxFrac: 2)} $send',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              const SizedBox(width: 10),
+              if (enteredUsd != null)
+                Expanded(
+                  child: Text('kiritilgani ≈ \$$enteredUsd',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text('Dollarga moslash:',
+                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
+              const SizedBox(width: 8),
+              ...[100, 200, 300, 500].map(
+                (u) => Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: _usdChip(u, send),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _usdChip(int usd, String send) {
+    final a = _anchor!;
+    final minor = anchorMinor(a.perUsd, usd, Money.digitsOf(send));
+    return ActionChip(
+      label: Text('\$$usd', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      tooltip: '${Money(minor, send).display}',
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      onPressed: () => _fillFromUsd(usd),
+    );
+  }
+
+  /// Qabul valyutasi tanlovi.
+  ///
+  /// Bitta variant bo'lsa ko'rsatilmaydi — ortiqcha tugma bo'lib qoladi.
+  /// Ikkitadan ko'p bo'lsa (O'zbekistonda so'm/dollar) tanlov majburiy,
+  /// chunki dollar oladigan odamga so'm kursi bo'yicha tartiblangan
+  /// ro'yxat butunlay noto'g'ri javob beradi.
+  Widget _payoutPicker() {
+    final opts = _payoutOptions;
+    if (opts.length < 2) return const SizedBox.shrink();
+
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Row(
+        children: [
+          Text('Oluvchi oladi:',
+              style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
+          const SizedBox(width: 10),
+          ...opts.map((c) {
+            final active = c == _activePayout;
+            return Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                label: Text(c, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                selected: active,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onSelected: (_) {
+                  if (active) return;
+                  setState(() => _payout = c);
+                  _load(resetAmount: false);
+                  unawaited(_loadOfficial());
+                },
+              ),
+            );
+          }),
         ],
       ),
     );
@@ -268,7 +442,7 @@ class _RatesScreenState extends State<RatesScreen> {
   Widget _officialLine() {
     if (_from == null || _to == null) return const SizedBox.shrink();
     final send = _from!.country.currency;
-    final recv = _to!.currency;
+    final recv = _activePayout.isEmpty ? _to!.currency : _activePayout;
     if (send == recv) return const SizedBox.shrink();
 
     final cs = Theme.of(context).colorScheme;

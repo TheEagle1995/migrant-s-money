@@ -327,3 +327,22 @@ double demoHash(String s) {
   }
   return (h % 1000) / 1000.0;
 }
+
+/// Qaysi davlatda pulni qaysi valyutada olish mumkin.
+///
+/// Backend'dagi `COUNTRIES[*].payoutCurrencies` bilan bir xil bo'lishi
+/// kerak. O'zbekistonda so'm kartaga ham, dollar kartaga yoki naqd
+/// dollarga ham tushadi — ko'pchilik aslida dollar oladi, shuning uchun
+/// bu tanlov ilovada bo'lishi shart.
+///
+/// Birinchi element — standart. Faqat asosi bor joyga USD qo'shilgan.
+const Map<String, List<String>> demoPayouts = {
+  'UZ': ['UZS', 'USD'],
+};
+
+List<String> demoPayoutCurrencies(String countryCode) {
+  final c = demoCountries[countryCode.toUpperCase()];
+  final extra = demoPayouts[countryCode.toUpperCase()];
+  if (extra != null) return extra;
+  return c == null ? const ['USD'] : [c.currency];
+}

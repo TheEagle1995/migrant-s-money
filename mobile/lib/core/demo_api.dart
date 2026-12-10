@@ -63,7 +63,11 @@ class DemoApiClient extends ApiClient {
   }
 
   @override
-  Future<Comparison> comparison(String corridorId, {String? amountMajor}) async {
+  Future<Comparison> comparison(
+    String corridorId, {
+    String? amountMajor,
+    String? payoutCurrency,
+  }) async {
     await _tick();
     final id = corridorId.toUpperCase();
     final parts = id.split('-');
@@ -73,6 +77,15 @@ class DemoApiClient extends ApiClient {
       throw ApiException(404, 'Noma\'lum yo\'nalish: $corridorId');
     }
 
+    // Oluvchi qaysi valyutada oladi. O'zbekistonda so'm ham, dollar ham
+    // bo'ladi — ikkisining kursi boshqa, shuning uchun bu tanlov
+    // hisobga kiritilishi SHART.
+    final allowed = demoPayoutCurrencies(to.code);
+    final recvCurrency = payoutCurrency != null &&
+            allowed.contains(payoutCurrency.toUpperCase())
+        ? payoutCurrency.toUpperCase()
+        : allowed.first;
+
     final sample = demoSampleMinor(from.currency);
     final entered = amountMajor == null || amountMajor.trim().isEmpty
         ? null
@@ -81,9 +94,9 @@ class DemoApiClient extends ApiClient {
     final isSample = entered == null;
 
     // Mid-market kursdan har bir kanal uchun 0.4%..6.5% ustama
-    final mid = (demoPerUsd[to.currency] ?? 1) / (demoPerUsd[from.currency] ?? 1);
+    final mid = (demoPerUsd[recvCurrency] ?? 1) / (demoPerUsd[from.currency] ?? 1);
     final sendFactor = BigInt.from(10).pow(demoDecimals(from.currency));
-    final recvFactor = BigInt.from(10).pow(demoDecimals(to.currency));
+    final recvFactor = BigInt.from(10).pow(demoDecimals(recvCurrency));
     final amountMajorValue = amount / sendFactor;
 
     final list = demoProviders[from.code] ?? const <DemoProvider>[];
@@ -95,7 +108,7 @@ class DemoApiClient extends ApiClient {
       rows.add(ComparisonRow(
         providerSlug: p.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-'),
         displayName: p.name,
-        recvNormalized: Money(recvMinor, to.currency),
+        recvNormalized: Money(recvMinor, recvCurrency),
         payoutMethod: p.payout,
         etaMinutes: p.etaMinutes,
         isPromotional: demoHash('promo$id${p.name}') > 0.88,
@@ -140,7 +153,7 @@ class DemoApiClient extends ApiClient {
       corridorId: id,
       corridorLabel: '${from.name} → ${to.name}',
       sendCurrency: from.currency,
-      recvCurrency: to.currency,
+      recvCurrency: recvCurrency,
       amountSend: Money(amount, from.currency),
       isSample: isSample,
       rows: ranked,

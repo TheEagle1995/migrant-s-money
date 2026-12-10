@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Quote, Provider } from '../domain/types';
 import { normalizeTo } from '../domain/money';
 import { formatMinor, CurrencyCode } from '../domain/currency';
-import { Corridor, corridorLabel, findCorridor, liveCorridors } from '../domain/corridor';
+import { COUNTRIES, Corridor, corridorLabel, findCorridor, liveCorridors } from '../domain/corridor';
 import { PayoutMethod } from '../domain/methods';
 import { PROVIDER_REPO, QUOTE_REPO, ProviderRepository, QuoteRepository } from './ports';
 
@@ -56,6 +56,23 @@ export type Verdict = 'ALIVE' | 'MARGINAL' | 'DEAD' | 'INSUFFICIENT_DATA';
 export const VERDICT_ALIVE_THRESHOLD = 0.03;
 export const VERDICT_DEAD_THRESHOLD = 0.01;
 
+/**
+ * So'ralgan qabul valyutasi qo'llanadimi — yo'q bo'lsa standartga qaytadi.
+ *
+ * Jim qaytadi, xato tashlamaydi: eski ilova versiyasi noto'g'ri valyuta
+ * yuborsa ham ro'yxat ko'rinishi kerak. Lekin natijadagi `recvCurrency`
+ * doim HAQIQATDA ishlatilgan valyutani aytadi, shuning uchun ilova
+ * nima ko'rsatayotganini bilib turadi.
+ */
+export function resolvePayoutCurrency(
+  corridor: Corridor,
+  requested?: CurrencyCode,
+): CurrencyCode {
+  const allowed = COUNTRIES[corridor.recv].payoutCurrencies;
+  if (requested && allowed.includes(requested)) return requested;
+  return allowed[0] ?? corridor.recvCurrency;
+}
+
 /** Sof funksiya — testlanadi, DB kerak emas. */
 export function buildComparison(
   corridor: Corridor,
@@ -64,6 +81,12 @@ export function buildComparison(
   now: Date = new Date(),
   /** Foydalanuvchi kiritgan summa. Berilmasa koridorning namunaviy qiymati. */
   amountSendMinor?: bigint,
+  /**
+   * Oluvchi qaysi valyutada oladi. O'zbekistonda so'm ham, dollar ham
+   * bo'ladi — ko'pchilik aslida dollar oladi. Berilmasa koridorning
+   * standart valyutasi.
+   */
+  payoutCurrency?: CurrencyCode,
 ): ComparisonResult {
   const amount =
     amountSendMinor !== undefined && amountSendMinor > 0n
@@ -71,13 +94,18 @@ export function buildComparison(
       : corridor.sampleSendMinor;
   const isSample = amountSendMinor === undefined || amountSendMinor <= 0n;
   const byId = new Map(providers.map((p) => [p.id, p]));
+  const recvCurrency = resolvePayoutCurrency(corridor, payoutCurrency);
 
   const rows: ComparisonRow[] = quotes
     .filter(
       (q) =>
         q.corridorId === corridor.id &&
         byId.has(q.providerId) &&
-        q.sendMinor > 0n,
+        q.sendMinor > 0n &&
+        // QABUL VALYUTASI BO'YICHA FILTR — busiz dollar va so'm
+        // kotirovkalari bitta ro'yxatda tartiblanib ketadi va
+        // 1 200 000 so'm 98 dollardan "yaxshi" bo'lib chiqadi.
+        q.recvCurrency === recvCurrency,
     )
     .map((q) => {
       const p = byId.get(q.providerId)!;
@@ -89,7 +117,7 @@ export function buildComparison(
         providerSlug: p.slug,
         displayName: p.displayName,
         recvNormalizedMinor: normalized,
-        recvFormatted: formatMinor(normalized, corridor.recvCurrency),
+        recvFormatted: formatMinor(normalized, recvCurrency),
         feeMinor: q.feeMinor,
         etaMinutes: q.etaMinutes,
         payoutMethod: (q.payoutMethod as PayoutMethod | null) ?? null,
@@ -117,7 +145,7 @@ export function buildComparison(
     corridorId: corridor.id,
     corridorLabel: corridorLabel(corridor),
     sendCurrency: corridor.sendCurrency,
-    recvCurrency: corridor.recvCurrency,
+    recvCurrency,
     amountSendMinor: amount,
     amountSendFormatted: formatMinor(amount, corridor.sendCurrency),
     isSample,
@@ -163,6 +191,7 @@ export class ComparisonService {
   async forCorridor(
     corridorId: string,
     amountSendMinor?: bigint,
+    payoutCurrency?: CurrencyCode,
   ): Promise<ComparisonResult> {
     const corridor = findCorridor(corridorId);
     if (!corridor) throw new Error(`Noma'lum koridor: ${corridorId}`);
@@ -170,7 +199,9 @@ export class ComparisonService {
       this.providers.listActive(),
       this.quotes.latestPerProvider(corridor.id),
     ]);
-    return buildComparison(corridor, providers, quotes, new Date(), amountSendMinor);
+    return buildComparison(
+      corridor, providers, quotes, new Date(), amountSendMinor, payoutCurrency,
+    );
   }
 
   /** Barcha faol koridorlar — bot kunlik postida va ilova boshida ishlatiladi */

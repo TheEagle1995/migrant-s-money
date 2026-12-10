@@ -21,10 +21,22 @@ class ApiClient {
 
   /// Taqqoslash. `amountMajor` berilsa, shu summa uchun hisoblanadi;
   /// berilmasa server koridorning namunaviy qiymatini ishlatadi.
-  Future<Comparison> comparison(String corridorId, {String? amountMajor}) async {
-    final q = amountMajor != null && amountMajor.isNotEmpty
-        ? '?amount=${Uri.encodeQueryComponent(amountMajor)}'
-        : '';
+  /// [payoutCurrency] — oluvchi qaysi valyutada oladi. O'zbekistonda so'm
+  /// ham, dollar ham bo'lishi mumkin va kurslari boshqacha. Berilmasa
+  /// server standart valyutani oladi.
+  Future<Comparison> comparison(
+    String corridorId, {
+    String? amountMajor,
+    String? payoutCurrency,
+  }) async {
+    final params = <String, String>{};
+    if (amountMajor != null && amountMajor.isNotEmpty) params['amount'] = amountMajor;
+    if (payoutCurrency != null && payoutCurrency.isNotEmpty) {
+      params['payout'] = payoutCurrency;
+    }
+    final q = params.isEmpty
+        ? ''
+        : '?${params.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&')}';
     final r = await _http.get(Uri.parse('$baseUrl/rates/compare/$corridorId$q'));
     if (r.statusCode != 200) throw ApiException(r.statusCode, r.body);
     return Comparison.fromJson(jsonDecode(r.body) as Map<String, dynamic>);

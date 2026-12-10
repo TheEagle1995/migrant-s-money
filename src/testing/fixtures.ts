@@ -39,16 +39,19 @@ export function quote(
   const sendMinor =
     opts.sendMinor ??
     (opts.sendMajor !== undefined ? toMinor(opts.sendMajor, c.sendCurrency) : c.sampleSendMinor);
+  // Qabul valyutasi koridordan EMAS, berilgan bo'lsa undan olinadi:
+  // O'zbekistonga dollarda ham tushadi va shu holatni testlash kerak.
+  const recvCurrency = opts.recvCurrency ?? c.recvCurrency;
   return {
     id: opts.id ?? 1n,
     providerId: opts.providerId ?? `p-${slug}`,
     corridorId: opts.corridorId ?? c.id,
     sendCurrency: c.sendCurrency,
-    recvCurrency: c.recvCurrency,
+    recvCurrency,
     sendMinor,
     feeMinor: opts.feeMinor ?? 0n,
     rate: opts.rate ?? '8.5',
-    recvMinor: opts.recvMinor ?? toMinor(recvMajor, c.recvCurrency),
+    recvMinor: opts.recvMinor ?? toMinor(recvMajor, recvCurrency),
     recvBank: opts.recvBank ?? null,
     payoutMethod: opts.payoutMethod ?? 'CARD',
     etaMinutes: opts.etaMinutes ?? 120,
